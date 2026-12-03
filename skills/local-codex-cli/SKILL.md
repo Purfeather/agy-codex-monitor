@@ -35,8 +35,7 @@ If `loggedIn` is `false`, stop and ask the user to sign in via Codex Desktop or 
 Use `codex exec -s read-only --ephemeral` and **pipe the prompt via UTF-8 stdin (`-`)**, writing the clean final report to a file with `-o`:
 
 ```powershell
-[Console]::InputEncoding = [System.Text.Encoding]::UTF8
-[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+$OutputEncoding = [Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 $codex = & "$env:USERPROFILE\.gemini\config\plugins\local-codex-cli\skills\local-codex-cli\scripts\find-codex.ps1"
 $outFile = Join-Path $env:TEMP "codex-review-$(Get-Date -Format 'yyyyMMdd-HHmmss').md"
 
@@ -54,8 +53,7 @@ Then read `$outFile` with `read_file` to inspect the full untruncated review.
 For a fast review of uncommitted changes, a branch diff, or a commit:
 
 ```powershell
-[Console]::InputEncoding = [System.Text.Encoding]::UTF8
-[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+[Console]::OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 $codex = & "$env:USERPROFILE\.gemini\config\plugins\local-codex-cli\skills\local-codex-cli\scripts\find-codex.ps1"
 $outFile = Join-Path $env:TEMP "codex-diff-review.md"
 
@@ -86,7 +84,7 @@ Set-Location "D:\path\to\repo"
 
 ## 4. Critical Pitfalls & Operational Rules
 
-1. **Always set UTF-8 encoding before piping Chinese prompts**: PowerShell 5.1/7 piping without `[Console]::InputEncoding = [System.Text.Encoding]::UTF8` can corrupt CJK text under GBK/CP936.
+1. **Use UTF-8 for native CLI pipes**: Set `$OutputEncoding` to UTF-8 without a BOM when piping prompt text to Codex. Set `[Console]::OutputEncoding` to UTF-8 when reading its output.
 2. **Never run bare `codex` without `exec`**: Bare `codex` launches an interactive TUI and will hang until killed.
 3. **Never pass long/Chinese prompts as raw CLI positional arguments**: Use stdin (`-`) with a single-quoted here-string (`@' ... '@`) or `Get-Content -Raw -Encoding UTF8 prompt.txt | & $codex exec ... -` to avoid PowerShell quoting/escaping bugs.
 4. **Always use `-o <file>` for long reviews**: Codex prints intermediate tool logs to stdout/stderr; `-o` writes the clean final message directly to disk without truncation.
