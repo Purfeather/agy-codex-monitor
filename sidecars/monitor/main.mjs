@@ -149,14 +149,10 @@ export function createMonitorService(deps = {}) {
     }
 
     const consume = await consumeCreditFn(meta.path, { creditId, idempotencyKey });
-    // Force fresh read so UI immediately reflects updated quota and remaining cards
+    // Invalidate cache and return immediately so slow post-redeem status reads never time out the redeem response
     rpcCache = { at: 0, value: null, error: null };
-    const status = await getStatus({ force: true });
 
-    return {
-      ...consume,
-      status,
-    };
+    return consume;
   }
 
   return { getStatus, consumeResetCredit };
@@ -261,6 +257,14 @@ async function startStandalone(port = 43219) {
     req.setEncoding('utf8').on('data', (c) => { body += c; });
     req.on('end', async () => {
       try {
+        const origin = String(req.headers.origin || '');
+        const isLoopbackOrigin =
+          !origin || /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/i.test(origin);
+        if (req.method !== 'GET' && !isLoopbackOrigin) {
+          res.writeHead(403, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ ok: false, error: 'Forbidden cross-origin write request' }));
+          return;
+        }
         const data = body ? JSON.parse(body) : {};
         if (req.method === 'GET' && url.pathname === '/api/status') {
           const out = await service.getStatus({ force: url.searchParams.get('force') === '1' });
@@ -275,9 +279,8 @@ async function startStandalone(port = 43219) {
           return;
         }
         if (req.method === 'POST' && url.pathname === '/api/reset-credit/consume') {
-          const out = await service.consumeResetCredit(data);
-          res.writeHead(200, { 'Content-Type': 'application/json' });
-          res.end(JSON.stringify(out));
+          res.writeHead(403, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify({ ok: false, outcome: 'standaloneReadOnly', message: '独立预览模式不支持兑换重置卡，请在 Antigravity 侧边栏中使用。' }));
           return;
         }
         res.writeHead(404);

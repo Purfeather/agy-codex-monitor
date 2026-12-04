@@ -246,3 +246,25 @@ test('parseSessionFile extracts session meta, model, tokens, and fallback rate l
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('createMonitorService returns redeem result immediately without blocking on secondary status read', async () => {
+  let statusReads = 0;
+  const svc = createMonitorService({
+    findCodexExecutable: () => ({ path: 'mock-codex.exe', source: 'path' }),
+    getCodexVersion: () => 'codex-cli 0.171.0',
+    getCodexLoginStatus: () => ({ loggedIn: true, raw: 'Logged in using ChatGPT' }),
+    fetchCodexRateLimits: async () => {
+      statusReads++;
+      return { primary: { usedPercent: 0, remainingPercent: 100 } };
+    },
+    consumeCodexResetCredit: async () => ({
+      ok: false,
+      outcome: 'nothingToReset',
+      message: '未扣除重置卡',
+    }),
+  });
+
+  const res = await svc.consumeResetCredit({ confirm: true, creditId: 'cred_1', idempotencyKey: 'k1' });
+  assert.equal(res.outcome, 'nothingToReset');
+  assert.equal(statusReads, 0, 'consumeResetCredit should not block on secondary rate-limit fetch');
+});
